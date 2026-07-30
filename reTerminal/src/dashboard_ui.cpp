@@ -227,7 +227,7 @@ void DashboardUi::plotForecast(const forecastData_t &forecastData) {
         m_display.drawString(buffer, MARGIN, GUI_FORECAST_PLOT+MARGIN);
     } else {
         m_display.setTextSize(1);
-        m_display.drawString("HISTORY", m_display.width()/2-32, GUI_FORECAST_PLOT);
+        m_display.drawString("FORECAST", m_display.width()/2-32, GUI_FORECAST_PLOT+2);
         float xPos;
         float xPosPrev = -1;
         float xScaling = (float)m_display.width()/(float)FORECAST_LENGTH;
@@ -250,6 +250,8 @@ void DashboardUi::plotForecast(const forecastData_t &forecastData) {
         float presStart = ceilf(forecastData.min_pressure_msl / presStep) * presStep;
         float presEnd = floorf(forecastData.max_pressure_msl / presStep) * presStep;
 
+        m_display.setTextColor(TFT_GRAY_0, TFT_GRAY_3);
+
         for (float value = tempStart; value <= tempEnd + 0.1f; value += tempStep) {
             int yTick = GUI_HISTORY_PLOT - (int)((value - yOffset_temperature) * yScaling_temperature);
             if (yTick < GUI_FORECAST_PLOT || yTick > GUI_HISTORY_PLOT) continue;
@@ -264,6 +266,8 @@ void DashboardUi::plotForecast(const forecastData_t &forecastData) {
             m_display.drawString(label, 4, yTick - 4);//, TFT_GRAY_0);
         }
 
+        m_display.setTextColor(TFT_GRAY_2, TFT_GRAY_3);
+
         for (float value = presStart; value <= presEnd + 0.1f; value += presStep) {
             int yTick = GUI_HISTORY_PLOT - (int)((value - yOffset_pressure_msl) * yScaling_pressure_msl);
             if (yTick < GUI_FORECAST_PLOT || yTick > GUI_HISTORY_PLOT) continue;
@@ -277,6 +281,8 @@ void DashboardUi::plotForecast(const forecastData_t &forecastData) {
             }
             m_display.drawString(label, m_display.width() - 44, yTick - 4);//, TFT_GRAY_2);
         }
+
+        m_display.setTextColor(TFT_GRAY_0, TFT_GRAY_3);
 
         for (size_t hour = 0; hour < FORECAST_LENGTH; ++hour) {
             xPos = (float)hour * xScaling + xScaling/2;
@@ -324,7 +330,7 @@ void DashboardUi::plotHistory(const historicData_t &historicData) {
         m_display.drawString(buffer, MARGIN, GUI_HISTORY_PLOT+MARGIN);
     } else {
         m_display.setTextSize(1);
-        m_display.drawString("FORECAST", m_display.width()/2-32, GUI_HISTORY_PLOT);
+        m_display.drawString("HISTORY", m_display.width()/2-32, GUI_HISTORY_PLOT+2);
         float xPos;
         float xPosPrev = -1;
         float xScaling = (float)m_display.width()/(historicData.max_Time-historicData.min_Time);
@@ -369,6 +375,8 @@ void DashboardUi::plotHistory(const historicData_t &historicData) {
         float humStart = ceilf(0 / humStep) * humStep;
         float humEnd = floorf(100 / humStep) * humStep;
 
+        m_display.setTextColor(TFT_GRAY_0, TFT_GRAY_3);
+
         for (float value = tempStart; value <= tempEnd + 0.1f; value += tempStep) {
             int yTick = GUI_BOTTOM - (int)((value - yOffset_temperature) * yScaling_temperature);
             if (yTick < GUI_HISTORY_PLOT || yTick > GUI_BOTTOM) continue;
@@ -382,6 +390,8 @@ void DashboardUi::plotHistory(const historicData_t &historicData) {
             }
             m_display.drawString(label, 4, yTick - 4);//, TFT_GRAY_0);
         }
+
+        m_display.setTextColor(TFT_GRAY_2, TFT_GRAY_3);
 
         // for (float value = presStart; value <= presEnd + 0.1f; value += presStep) {
         //     int yTick = GUI_BOTTOM - (int)((value - yOffset_pressure) * yScaling_pressure);
@@ -397,6 +407,8 @@ void DashboardUi::plotHistory(const historicData_t &historicData) {
         //     m_display.drawString(label, m_display.width() - 44, yTick - 4);//, TFT_GRAY_2);
         // }
 
+        m_display.setTextColor(TFT_GRAY_1, TFT_GRAY_3);
+
         for (float value = humStart; value <= humEnd + 0.1f; value += humStep) {
             int yTick = GUI_BOTTOM - (int)((value - yOffset_relative_humidity) * yScaling_relative_humidity);
             if (yTick < GUI_HISTORY_PLOT || yTick > GUI_BOTTOM) continue;
@@ -410,6 +422,8 @@ void DashboardUi::plotHistory(const historicData_t &historicData) {
             }
             m_display.drawString(label, m_display.width() - 19, yTick - 4);//, TFT_GRAY_1);
         }
+        
+        m_display.setTextColor(TFT_GRAY_0, TFT_GRAY_3);
 
         std::map<int, time_t> timeMap{
             {0, historicData.min_Time},

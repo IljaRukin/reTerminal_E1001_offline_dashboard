@@ -297,8 +297,8 @@ void loop()
             led.ledOff();
             
             // play buzzer melody
-            g_buz.begin();
-            g_buz.buzzer_melody();
+            //g_buz.begin();
+            //g_buz.buzzer_melody();
             
             currentEpoch = getEpochTime();
             enterDeepSleep(RTC_WAKE_SECONDS - (currentEpoch-readingEpoch));
