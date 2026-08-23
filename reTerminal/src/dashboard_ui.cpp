@@ -34,7 +34,7 @@ void DashboardUi::render(const sensorInternal_t &sensorSample,
     const forecastData_t &forecastData)
 {
     m_display.fillScreen(TFT_GRAY_3);
-    //m_display.drawFastHLine(0, GUI_HEADER, m_display.width(), TFT_GRAY_0);
+    //m_display.drawFastHLine(0, GUI_TOP, m_display.width(), TFT_GRAY_0);
     drawHeader(sensorSample, systemState);
     //m_display.drawFastHLine(0, GUI_FORECAST_INFO, m_display.width(), TFT_GRAY_0);
     drawForecast(forecastData);
@@ -73,7 +73,7 @@ void DashboardUi::drawHeader(const sensorInternal_t &sensorSample, const systemS
              sensorSample.voltage,
              systemState.rtcState ? "Y" : "N",
              systemState.wifiState ? "Y" : "N");
-    m_display.drawString(buffer, MARGIN, GUI_HEADER+MARGIN);
+    m_display.drawString(buffer, MARGIN, GUI_TOP+MARGIN);
 }
 
 void DashboardUi::drawForecast(const forecastData_t &forecastData) {

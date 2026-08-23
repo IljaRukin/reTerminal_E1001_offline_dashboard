@@ -82,7 +82,7 @@ void setup()
             voltageOK = g_rtc.rtcVoltageOK();
             bool syncClock = voltageOK;
             if (!voltageOK) {
-                LOG.printf("[RTC] Battery OK — retaining stored time.\n");
+                // set time from compile time stamp
                 LOG.printf("[RTC] WARNING: Voltage Low flag set — backup battery may be depleted.\n");
                 LOG.printf("[RTC] Time is unreliable; resetting to compile time.\n");
                 #ifdef USE_COMPILE_TIME
@@ -101,6 +101,8 @@ void setup()
             }
             // read time and sync the ESP32 system clock
             if (syncClock) {
+                // read time and sync the ESP32 system clock
+                LOG.printf("[RTC] Battery OK — retaining stored time.\n");
                 RtcTime rt;
                 if (g_rtc.rtcGetTime(rt)) {
                     g_rtc.syncSystemClock(rt);
@@ -216,9 +218,9 @@ void loop()
         // } else {
         //     LOG.printf("[FC] forecast out of date\n");
         if (g_wifi.state() != WifiState::StaActive) {
-            LOG.printf("[STA] wifi not connected, can not request forecast\n");
+            LOG.printf("[WiFi] wifi not connected, can not request forecast\n");
         } else {
-            LOG.printf("[STA] requesting new forecast\n");
+            LOG.printf("[WiFi] requesting new forecast\n");
             validForecast = requestForecast(dataString);
             if (validForecast) {
                 forecastData.requestTime = (time_t)(-1);

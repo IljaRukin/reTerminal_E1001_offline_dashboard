@@ -6,7 +6,7 @@
 #include <time.h>
 #include <sys/time.h>
 
-#define USE_COMPILE_TIME
+#include "config.h"
 
 struct RtcTime {
     int  year;       // full year (e.g. 2026)
