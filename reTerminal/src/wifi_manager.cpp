@@ -1,5 +1,8 @@
 #include "wifi_manager.h"
 #include "config.h"
+#include "sd_manager.h"
+
+extern SdManager g_sd;
 
 // ----- Webserver -----
 
@@ -15,82 +18,102 @@ input[type=text],input[type=password],input[type=number]{width:100%;padding:.5em
 label{display:block;margin:.5em 0 .2em}
 button{padding:.6em 1.2em;font-size:1em;margin-top:.6em;cursor:pointer}
 .ok{color:#080}.err{color:#a00}
+.plot{width:100%;height:300px;margin:0 0 1.5em;background:#eee;border:1px solid #aaa;box-sizing:border-box}
+.plot canvas{display:block;width:100%;height:100%}
 </style>
-<script src="https://d3js.org/d3.v4.js"></script>
 </head><body>
 
 <h1>reTerminal E1001 — Dashboard</h1>
 
 <h2>Temperature in °C</h2>
-<div id="temperature"></div>
+<div class="plot"><canvas id="temperature"></canvas></div>
 
 <h2>Humidity in %</h2>
-<div id="humidity"></div>
+<div class="plot"><canvas id="humidity"></canvas></div>
 
 <h2>Pressure in mBar</h2>
-<div id="pressure"></div>
+<div class="plot"><canvas id="pressure"></canvas></div>
 
 <script>
 var chartData = JSON.parse(decodeURIComponent('%CHART_DATA%'));
 
-// parse the date / time
-var parseTime = d3.timeParse("%d-%m-%Y_%H:%M:%S");
-
-function createChart(selector, dataKey, color, yDomain) {
-  var margin = {top: 10, right: 30, bottom: 30, left: 60},
-      width = 800 - margin.left - margin.right,
-      height = 300 - margin.top - margin.bottom;
-
-  var x = d3.scaleTime().range([0, width]);
-  var y = d3.scaleLinear().range([height, 0]);
-
-  var valueline = d3.line()
-      .x(function(d) { return x(d.date); })
-      .y(function(d) { return y(d[dataKey]); });
-
-  var svg = d3.select(selector)
-    .append("svg")
-      .attr("width", width + margin.left + margin.right)
-      .attr("height", height + margin.top + margin.bottom)
-    .append("g")
-      .attr("transform", "translate(" + margin.left + "," + margin.top + ")");
-
-  var data = chartData.map(function(d) {
-      return {
-          date: parseTime(d.date),
-          temperature: +d.temperature,
-          humidity: +d.humidity,
-          pressure: +d.pressure
-      };
-  });
-
-  x.domain(d3.extent(data, function(d) { return d.date; }));
-  
-  if (yDomain) {
-      y.domain(yDomain);
-  } else {
-      y.domain([d3.min(data, function(d) { return d[dataKey]; }),
-                d3.max(data, function(d) { return d[dataKey]; })]);
-  }
-
-  svg.append("path")
-      .data([data])
-      .attr("fill", "none")
-      .attr("class", "line")
-      .style("stroke", color)
-      .attr("d", valueline);
-
-  svg.append("g")
-      .attr("transform", "translate(0," + height + ")")
-      .call(d3.axisBottom(x));
-
-  svg.append("g")
-      .call(d3.axisLeft(y));
+// Small offline canvas plotter. It intentionally has no external dependencies.
+function parseTimestamp(value) {
+    var parts = value.split(/[\-_:\s]/).map(Number);
+    if (parts.length < 6 || parts.some(isNaN)) return NaN;
+    return new Date(parts[2], parts[1] - 1, parts[0], parts[3], parts[4], parts[5]).getTime();
 }
 
-createChart("#temperature", "temperature", "red");
-createChart("#humidity", "humidity", "blue", [0, 100]);
-createChart("#pressure", "pressure", "green");
+function niceNumber(value) {
+    if (!isFinite(value)) return "-";
+    return Math.abs(value) >= 10 ? value.toFixed(1) : value.toFixed(2);
+}
+
+function createChart(canvasId, dataKey, color, fixedDomain) {
+    var canvas = document.getElementById(canvasId);
+    var context = canvas.getContext("2d");
+    var margin = {top: 18, right: 16, bottom: 32, left: 52};
+
+    function draw() {
+        var width = canvas.clientWidth;
+        var height = canvas.clientHeight;
+        var scale = window.devicePixelRatio || 1;
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        context.setTransform(scale, 0, 0, scale, 0, 0);
+        context.clearRect(0, 0, width, height);
+        context.font = "12px sans-serif";
+        context.lineWidth = 1;
+
+        var data = chartData.map(function(item) {
+            return {time: parseTimestamp(item.date), value: Number(item[dataKey])};
+        }).filter(function(item) { return isFinite(item.time) && isFinite(item.value); });
+        if (!data.length) {
+            context.fillStyle = "#555";
+            context.fillText("No data available", margin.left, height / 2);
+            return;
+        }
+
+        var minTime = data[0].time;
+        var maxTime = data[data.length - 1].time;
+        if (minTime === maxTime) maxTime = minTime + 1;
+        var minValue = fixedDomain ? fixedDomain[0] : Math.min.apply(null, data.map(function(item) { return item.value; }));
+        var maxValue = fixedDomain ? fixedDomain[1] : Math.max.apply(null, data.map(function(item) { return item.value; }));
+        if (minValue === maxValue) { minValue -= 1; maxValue += 1; }
+        var plotWidth = width - margin.left - margin.right;
+        var plotHeight = height - margin.top - margin.bottom;
+        var x = function(time) { return margin.left + (time - minTime) / (maxTime - minTime) * plotWidth; };
+        var y = function(value) { return margin.top + (maxValue - value) / (maxValue - minValue) * plotHeight; };
+
+        context.strokeStyle = "#ccc";
+        context.fillStyle = "#555";
+        context.textAlign = "right";
+        for (var tick = 0; tick <= 4; tick++) {
+            var tickValue = minValue + (maxValue - minValue) * tick / 4;
+            var tickY = y(tickValue);
+            context.beginPath(); context.moveTo(margin.left, tickY); context.lineTo(width - margin.right, tickY); context.stroke();
+            context.fillText(niceNumber(tickValue), margin.left - 6, tickY + 4);
+        }
+        context.textAlign = "center";
+        context.fillText(new Date(minTime).toLocaleDateString(), margin.left, height - 10);
+        context.fillText(new Date(maxTime).toLocaleDateString(), width - margin.right, height - 10);
+        context.strokeStyle = color;
+        context.lineWidth = 2;
+        context.beginPath();
+        data.forEach(function(item, index) {
+            var pointX = x(item.time), pointY = y(item.value);
+            if (index === 0) context.moveTo(pointX, pointY); else context.lineTo(pointX, pointY);
+        });
+        context.stroke();
+    }
+
+    draw();
+    window.addEventListener("resize", draw);
+}
+
+createChart("temperature", "temperature", "#d33");
+createChart("humidity", "humidity", "#36c", [0, 100]);
+createChart("pressure", "pressure", "#384", null);
 </script>
 
 <p><a href="/setup">go to setup</a></p>
@@ -110,7 +133,6 @@ label{display:block;margin:.5em 0 .2em}
 button{padding:.6em 1.2em;font-size:1em;margin-top:.6em;cursor:pointer}
 .ok{color:#080}.err{color:#a00}
 </style>
-<script src="https://d3js.org/d3.v4.js"></script>
 </head><body>
 
 <h1>reTerminal E1001 — Setup</h1>
@@ -119,7 +141,7 @@ button{padding:.6em 1.2em;font-size:1em;margin-top:.6em;cursor:pointer}
 <legend>Update Wi-Fi credentials</legend>
 <form method="POST" action="/config">
 <label>SSID</label>       <input type="text"     name="ssid" required>
-<label>Password</label>   <input type="password" name="pass">
+<label>Password</label>   <input type="password" name="pass" required minlength="8">
 <label>Latitude</label>   <input type="number"   name="lat" step="0.001" value="%LAT_VALUE%">
 <label>Longitude</label>  <input type="number"   name="lon" step="0.001" value="%LON_VALUE%">
 <label>Master Key</label> <input type="password" name="masterKey" required>
@@ -150,6 +172,16 @@ String urlEncode(const String& str) {
     return encoded;
 }
 
+static time_t currentLocalTimestamp()
+{
+    time_t now = time(nullptr);
+    struct tm localTime = {};
+    if (localtime_r(&now, &localTime) == nullptr) {
+        return 0;
+    }
+    return mktime(&localTime);
+}
+
 // ---- handlers ----
 
 void WifiManager::setupIndex(String jsonData)
@@ -160,17 +192,13 @@ void WifiManager::setupIndex(String jsonData)
 void WifiManager::handleIndex()
 {
     if (_server) {
-        
-        // URL encode the JSON data
-        String encodedData = urlEncode(_indexData);
-        
         // Replace placeholder with actual data
         String html = String(indexHtml);
-        html.replace("%CHART_DATA%", encodedData);
+        html.replace("%CHART_DATA%", _indexData);
         
         _server->send(200, "text/html", html);
     } else {
-        LOG.println("[WiFi] ERROR: AP server not running");
+        LOG(("[WiFi] ERROR: AP server not running\n"));
         requestOff();
     }
 }
@@ -189,7 +217,7 @@ void WifiManager::handleSetup()
 
         _server->send(200, "text/html", html);
     } else {
-        LOG.println("[WiFi] ERROR: AP server not running");
+        LOG(("[WiFi] ERROR: AP server not running\n"));
         requestOff();
     }
 }
@@ -197,19 +225,42 @@ void WifiManager::handleSetup()
 void WifiManager::handleIngest()
 {
     if (_server) {
-        float temp = _server->hasArg("temp")  ? _server->arg("temp").toFloat()  : NAN;
-        float hum  = _server->hasArg("hum")   ? _server->arg("hum").toFloat()   : NAN;
+        if (!_server->hasArg("temp") || !_server->hasArg("hum")) {
+            _server->send(400, "application/json", "{\"ok\":false,\"error\":\"temp and hum are required\"}");
+            return;
+        }
+
+        // The RTC synchronizes the system clock; convert its local time to an epoch.
+        time_t timestamp = currentLocalTimestamp();
+        //if (_server->hasArg("timestamp")) {
+        //    timestamp = static_cast<time_t>(strtoll(_server->arg("timestamp").c_str(), nullptr, 10));
+        //}
+        if (timestamp <= 0) {
+            _server->send(503, "application/json", "{\"ok\":false,\"error\":\"local clock is not set\"}");
+            return;
+        }
+        float temp = _server->arg("temp").toFloat();
+        float hum  = _server->arg("hum").toFloat();
         float pres = _server->hasArg("press") ? _server->arg("press").toFloat() : NAN;
         float lux  = _server->hasArg("lux")   ? _server->arg("lux").toFloat()   : NAN;
         float volt = _server->hasArg("volt")  ? _server->arg("volt").toFloat()  : NAN;
 
-        String resp = "{\"ok\":true}";
-        _server->send(200, "application/json", resp);
+        bool saved = false;
+        if (g_sd.begin() && g_sd.mountCard()) {
+            saved = g_sd.ensureExternalCsvHeader() &&
+                    g_sd.appendExternalReading(timestamp, temp, hum, pres, lux, volt);
+            g_sd.unmountCard();
+            g_sd.end();
+        }
 
-        //TODO: save reading
+        if (saved) {
+            _server->send(200, "application/json", "{\"ok\":true}");
+        } else {
+            _server->send(503, "application/json", "{\"ok\":false,\"error\":\"unable to append external CSV\"}");
+        }
 
     } else {
-        LOG.println("[WiFi] ERROR: AP server not running");
+        LOG(("[WiFi] ERROR: AP server not running\n"));
         requestOff();
     }
 }
@@ -222,19 +273,32 @@ void WifiManager::handleConfig()
             return;
         }
 
-        const char* ssid = _server->arg("ssid").c_str();
-        const char* pass = _server->arg("pass").c_str();
-        float lat = std::stof(std::string(_server->arg("lat").c_str()));
-        float lon = std::stof(std::string(_server->arg("lon").c_str()));
-
-        saveNvsCredentials(std::string(ssid), std::string(pass), lat, lon);
-        
-        if (strlen(ssid) != 0 && strlen(pass) != 0) {
-            requestOff();
-            requestSta(ssid, pass);
+        if (!_server->hasArg("ssid") || !_server->hasArg("lat") || !_server->hasArg("lon")) {
+            _server->send(400, "text/plain", "missing setup values");
+            return;
         }
+
+        // Keep the submitted strings alive while saving and starting STA mode.
+        String ssid = _server->arg("ssid");
+        String pass = _server->hasArg("pass") ? _server->arg("pass") : String();
+        float lat = _server->arg("lat").toFloat();
+        float lon = _server->arg("lon").toFloat();
+
+        if (ssid.length() == 0) {
+            _server->send(400, "text/plain", "SSID is required");
+            return;
+        }
+        if (pass.length() < 8) {
+            _server->send(400, "text/plain", "password must be at least 8 characters");
+            return;
+        }
+
+        saveNvsCredentials(std::string(ssid.c_str()), std::string(pass.c_str()), lat, lon);
+        _server->send(200, "text/plain", "setup saved");
+        LOG(("[WIFI] updated credentials: SSID=%s, PASS=%s, LAT=%.3f, LON=%.3f\n", ssid.c_str(), pass.c_str(), lat, lon));
+        requestOff();
     } else {
-        LOG.println("[WiFi] ERROR: AP server not running");
+        LOG(("[WiFi] ERROR: AP server not running\n"));
         requestOff();
     }
 }
@@ -244,7 +308,7 @@ void WifiManager::handleNotFound()
     if (_server) {
         _server->send(404, "text/plain", "not found");
     } else {
-        LOG.println("[WiFi] ERROR: AP server not running");
+        LOG(("[WiFi] ERROR: AP server not running\n"));
         requestOff();
     }
 }
@@ -267,26 +331,26 @@ void WifiManager::requestOff()
             _server = nullptr;
         }
         WiFi.softAPdisconnect(true);
-        LOG.printf("[WiFi] AP disconnected.\n");
+        LOG(("[WiFi] AP disconnected.\n"));
     } else if (_state == WifiState::StaActive) {
         WiFi.disconnect();
-        LOG.printf("[WiFi] STA disconnected.\n");
+        LOG(("[WiFi] STA disconnected.\n"));
     }
     WiFi.mode(WIFI_OFF);
     _initTime = (time_t)(-1);
     _state = WifiState::Off;
-    LOG.printf("[WiFi] disabled\n");
+    LOG(("[WiFi] disabled\n"));
 }
 
 void WifiManager::requestSta(const char *ssid, const char *pass)
 {
     if (state() == WifiState::StaActive) {
-        LOG.printf("[WiFi] already in STA mode\n");
+        LOG(("[WiFi] already in STA mode\n"));
         return;
     } else {
         requestOff();
     }
-    LOG.printf("[WiFi] requesting STA\n");
+    LOG(("[WiFi] requesting STA\n"));
     WiFi.mode(WIFI_STA);
     WiFi.begin(ssid, pass);
     
@@ -296,34 +360,54 @@ void WifiManager::requestSta(const char *ssid, const char *pass)
         if (wifiStatus == WL_CONNECTED) {
             _initTime = millis();
             _state = WifiState::StaActive;
-            LOG.printf("[WiFi] STA up: ip=%s\n", WiFi.softAPIP().toString().c_str());
+            LOG(("[WiFi] STA up: ip=%s\n", WiFi.softAPIP().toString().c_str()));
             break;
         } else if ((millis() - _initTime) >= STA_SETUP_TIMEOUT_MS ||
                     wifiStatus == WL_CONNECT_FAILED ||
                     wifiStatus == WL_NO_SSID_AVAIL) {
-            LOG.println("[WiFi] STA timeout/failed");
+            LOG(("[WiFi] STA timeout/failed\n"));
             requestOff();
             break;
         }
         delay(100);
         yield();
-        LOG.printf(".");
+        LOG(("."));
     }
 }
 
 void WifiManager::requestAp(const char *ssid, const char *pass)
 {
     if (state() == WifiState::ApActive) {
-        LOG.printf("[WiFi] already in STA mode\n");
+        LOG(("[WiFi] already in AP mode\n"));
         return;
     } else {
         requestOff();
     }
-    LOG.printf("[WiFi] requesting AP\n");
-    WiFi.mode(WIFI_AP);
+    if (ssid == nullptr || strlen(ssid) == 0 || strlen(ssid) > 32) {
+        LOG(("[WiFi] invalid AP SSID length\n"));
+        requestOff();
+        return;
+    }
+    if (pass == nullptr || (strlen(pass) > 0 && (strlen(pass) < 8 || strlen(pass) > 63))) {
+        LOG(("[WiFi] invalid AP password length (must be empty or 8-63 characters)\n"));
+        requestOff();
+        return;
+    }
+    LOG(("[WiFi] requesting AP\n"));
+    
+    //WiFi.mode(WIFI_AP);
+    WiFi.mode(WIFI_AP_STA);
+    IPAddress apIP(192, 168, 0, 1);
+    IPAddress gateway(192, 168, 0, 1);
+    IPAddress subnet(255, 255, 255, 0);
+    if (!WiFi.softAPConfig(apIP, gateway, subnet)) {
+        LOG(("[WiFi] AP IP configuration failed.\n"));
+        requestOff();
+        return;
+    }
     if (!WiFi.softAP(ssid, pass)) {
         
-        LOG.printf("[WiFi] AP creation failed.\n");
+        LOG(("[WiFi] AP creation failed.\n"));
         requestOff();
         return;
     }
@@ -331,29 +415,32 @@ void WifiManager::requestAp(const char *ssid, const char *pass)
     static WebServer server(80);
     _server = &server;
     _server->on("/",        HTTP_GET,  [this]() { handleIndex(); });
+    // POST /ingest as application/x-www-form-urlencoded, for example:
+    // curl -X POST http://192.168.4.1/ingest -d "temp=21.5&hum=48.2&press=1013.4&lux=120&volt=3.8&timestamp=1720000000"
+    // temp and hum are required; timestamp, press, lux, and volt are optional.
     _server->on("/ingest",  HTTP_POST, [this]() { handleIngest(); });
     _server->on("/setup",   HTTP_GET,  [this]() { handleSetup(); });
     _server->on("/config",  HTTP_POST, [this]() { handleConfig(); });
     _server->onNotFound([this]() { handleNotFound(); });
     _server->begin();
-    LOG.printf("[WiFi] requested AP\n");
+    LOG(("[WiFi] requested AP\n"));
 
     _initTime = millis();
     _state = WifiState::ApActive;
     IPAddress myIP = WiFi.softAPIP();
-    Serial.print("[WiFi] AP IP address:");
-    Serial.println(myIP);
+    LOG(("[WiFi] AP IP address:"));
+    LOG(("%s\n",myIP));
 }
 
 bool WifiManager::checkConnection()
 {
     if (WifiState::StaActive == _state) {
         if (WiFi.status() != WL_CONNECTED) {
-            LOG.println("[WiFi] STA lost link");
+            LOG(("[WiFi] STA lost link\n"));
             requestOff();
             return false;
         } else {
-            LOG.println("[WiFi] STA still connected");
+            LOG(("[WiFi] STA still connected\n"));
             return true;
         }
     }
@@ -365,7 +452,7 @@ void WifiManager::servePage() {
         if (_server) {
             _server->handleClient();
         } else {
-            LOG.println("[WiFi] ERROR: AP server not running");
+            LOG(("[WiFi] ERROR: AP server not running\n"));
             requestOff();
         }
     }

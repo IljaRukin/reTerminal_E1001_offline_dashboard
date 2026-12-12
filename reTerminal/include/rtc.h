@@ -119,14 +119,14 @@ class RtcPcf8563 {
 public:
     static bool rtcProbe();
     static bool rtcInit();
-    static bool rtcSetTime(int year, int month, int day, int hour, int minute, int second);
+    static bool rtcSetTime(tm compileTime);
     static bool rtcGetTime(RtcTime &rt);
     static void syncSystemClock(const RtcTime &rt);
     static bool rtcVoltageOK();
 #ifdef USE_COMPILE_TIME
-    static void getCompileTime(int &year, int &month, int &day,
-        int &hour, int &minute, int &second);
-#endif  // USE_COMPILE_TIME
+    static void getCompileTime(tm &compileTime);
+#endif
+    static bool getNtpTime(tm &localTime);
 
 private:
     static bool rtcReadRegs(uint8_t reg, uint8_t *buf, size_t len);

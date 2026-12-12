@@ -59,21 +59,32 @@ void DashboardUi::drawHeader(const sensorInternal_t &sensorSample, const systemS
     m_display.setTextDatum(TL_DATUM);
     m_display.setTextSize(2);
 
-    const size_t bufferSize = 78;
-    char buffer[bufferSize] = {};
+    const size_t bufferSize0 = 78;
+    char buffer0[bufferSize0] = {};
 
     struct tm tmInfo{};
     localtime_r(&sensorSample.timeStamp, &tmInfo);
-    size_t filled = 0;
-    //filled += strftime(buffer+filled, bufferSize-filled, "%d %m %Y", &tmInfo);
-    filled += strftime(*(&buffer+filled), bufferSize-filled, "   %H:%M %a %d.%m.%Y  ", &tmInfo);
-    snprintf(buffer+filled, bufferSize-filled, "  %.2fC  %.2f%%  %.2fV    RTC:%s WIFI:%s",
-             sensorSample.temperature,
-             sensorSample.humidity,
-             sensorSample.voltage,
-             systemState.rtcState ? "Y" : "N",
-             systemState.wifiState ? "Y" : "N");
-    m_display.drawString(buffer, MARGIN, GUI_TOP+MARGIN);
+    size_t filled0 = 0;
+    filled0 += strftime(*(&buffer0+filled0), bufferSize0-filled0, "     %H:%M %a %d.%m.%Y   ", &tmInfo);
+    filled0 += snprintf(buffer0+filled0, bufferSize0-filled0, "   %.2fC  %.2f%%  %.2fV",
+                        sensorSample.temperature,
+                        (sensorSample.humidity < 99.99f) ? sensorSample.humidity : 99.99f,
+                        sensorSample.voltage);
+    m_display.drawString(buffer0, MARGIN, GUI_TOP+MARGIN);
+    
+    const size_t bufferSize1 = 32;
+    char buffer1[bufferSize1] = {};
+    const size_t bufferSize2 = 32;
+    char buffer2[bufferSize2] = {};
+    
+    m_display.setTextSize(1);
+    size_t filled1 = snprintf(buffer1, bufferSize1, "RTC:%s",
+                              systemState.rtcState ? "Yes" : "No");
+    m_display.drawString(buffer1, MARGIN+(6*2)*(filled0+5), GUI_TOP+MARGIN);
+    size_t filled2 = snprintf(buffer2, bufferSize2, "WIFI:%s",
+                              systemState.wifiState ? systemState.wifiIp : "No");
+    m_display.drawString(buffer2, MARGIN+(6*2)*(filled0+5), GUI_TOP+MARGIN+8);
+    m_display.setTextSize(2);
 }
 
 void DashboardUi::drawForecast(const forecastData_t &forecastData) {

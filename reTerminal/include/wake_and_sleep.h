@@ -76,8 +76,10 @@ static const char *wakeupReasonString(esp_sleep_wakeup_cause_t p_WeakupReason)
 
 static void enterDeepSleep(uint64_t wakeupTimeout)
 {
-    LOG.println("[SLP] entering deep sleep");
-    LOG.flush();
+    LOG(("[SLP] entering deep sleep\n"));
+    #if defined(LOGGING)
+    LOGGER.flush();
+    #endif
 
     // Periodic timer wake (microseconds)
     esp_sleep_enable_timer_wakeup(wakeupTimeout * 1000000ULL);

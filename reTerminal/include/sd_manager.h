@@ -19,6 +19,9 @@ public:
 
     bool ensureCsvHeader();
     bool appendReading(sensorInternal_t sensorInternal);
+    bool ensureExternalCsvHeader();
+    bool appendExternalReading(time_t timestamp, float temperature, float humidity,
+                               float pressure, float lux, float voltage);
     bool readRecentReadings(historicData_t &historicData, time_t timeStart);
 
     bool readForecast(String &json);

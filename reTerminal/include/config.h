@@ -26,13 +26,18 @@ static float nvsForecastLatitude = NVS_FORECAST_LATITUDE;
 static float nvsForecastLongitude = NVS_FORECAST_LONGITUDE;
 
 // Serial console used for debug output.
-#define LOG Serial1
-#define LOG_BAUD 115200
+//#define LOGGING
+#ifdef LOGGING
+  #define LOGGER Serial1
+  #define LOG(x) LOGGER.printf x
+#else
+  #define LOG(x)
+#endif
+#define SERIAL_BAUD 115200
 #define PIN_SERIAL_RX 44
 #define PIN_SERIAL_TX 43
 
 // I2C bus for RTC and SHT4x sensor.
-#define USE_COMPILE_TIME
 #define PIN_I2C_SDA 19
 #define PIN_I2C_SCL 20
 #define I2C_FREQ_HZ 400000U
@@ -78,9 +83,10 @@ static float nvsForecastLongitude = NVS_FORECAST_LONGITUDE;
 #define EXTERNAL_CSV_PATH "/externalHistory.csv" //TODO: implement external history logging
 #define FORECAST_PATH "/forecast.json"
 #define CSV_HEADER_INTERNAL "#timestamp,temperature,humidity\n"
+#define CSV_HEADER_EXTERNAL "#timestamp,temperature,humidity,pressure,lux,voltage\n"
 
 // Sleep interval used by the main loop while waiting for the next cycle.
-#define RTC_WAKE_SECONDS (30U*60*60)
+#define RTC_WAKE_SECONDS (30U*60U) // 30 minutes
 
 // Common data structures used across the firmware.
 struct sensorInternal_t {
@@ -93,6 +99,7 @@ struct sensorInternal_t {
 struct systemState_t {
     bool rtcState = false;
     bool wifiState = false;
+    String wifiIp = "";
 };
 
 // Load previously saved credentials and forecast location from NVS.
@@ -112,6 +119,30 @@ static inline void loadNvsCredentials()
 
     prefs.end();
 }
+
+//#define USE_COMPILE_TIME
+#ifdef USE_COMPILE_TIME
+static bool readRtcSeededFlag()
+{
+    Preferences prefs;
+    if (!prefs.begin("rtc_state", true)) {
+        return false;
+    }
+    const bool seeded = prefs.getBool("rtc_seeded", false);
+    prefs.end();
+    return seeded;
+}
+
+static void writeRtcSeededFlag(bool seeded)
+{
+    Preferences prefs;
+    if (!prefs.begin("rtc_state", false)) {
+        return;
+    }
+    prefs.putBool("rtc_seeded", seeded);
+    prefs.end();
+}
+#endif
 
 // Save the station credentials and forecast coordinates after setup.
 static inline void saveNvsCredentials(const std::string &ssid, const std::string &pass, float lat, float lon)

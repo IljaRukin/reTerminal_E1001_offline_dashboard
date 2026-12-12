@@ -31,7 +31,7 @@ bool SdManager::begin()
     m_spi.begin(SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
 
     m_initialized = true;
-    LOG.println("[SD] initialized");
+    LOG(("[SD] initialized\n"));
     return true;
 }
 
@@ -42,7 +42,7 @@ bool SdManager::end()
     }
     m_spi.end();
     m_initialized = false;
-    LOG.println("[SD] deinitialized");
+    LOG(("[SD] deinitialized\n"));
     return true;
 }
 
@@ -50,13 +50,13 @@ bool SdManager::mountCard()
 {
     digitalWrite(SD_EN_PIN, HIGH);
     if (!SD.begin(SD_CS_PIN, m_spi)) {
-        LOG.println("[SD] mount failed");
+        LOG(("[SD] mount failed\n"));
         m_spi.end();
         unmountCard();
         return false;
     }
     m_mounted = true;
-    LOG.println("[SD] mounted");
+    LOG(("[SD] mounted\n"));
     return true;
 }
 
@@ -65,44 +65,44 @@ bool SdManager::unmountCard()
     digitalWrite(SD_EN_PIN, LOW);
     SD.end();
     m_mounted = false;
-    LOG.println("[SD] unmounted");
+    LOG(("[SD] unmounted\n"));
     return true;
 }
 
 // Helper function to print indentation for directory listing
 void SdManager::printIndent(uint8_t level) {
   for (uint8_t i = 0; i < level; ++i) {
-    LOG.print(" ");
+    LOG((" "));
   }
 }
 
 // Recursively lists files and directories
 void SdManager::listDir(File dir, uint8_t level) {
-  LOG.printf("--------------------[FC]--------------------\n");
+  LOG(("--------------------[FC]--------------------\n"));
   while (true) {
     File entry = dir.openNextFile();
     if (!entry) {
-    LOG.printf("[SD] Failed to open directory %s.\n",entry.name());
+    LOG(("[SD] Failed to open directory %s.\n",entry.name()));
       // No more entries in this directory
       break;
     }
 
     printIndent(level);
     if (entry.isDirectory()) {
-      LOG.printf("[DIR] %s  is not a directory.\n",entry.name());
+      LOG(("[DIR] %s  is not a directory.\n",entry.name()));
       // Recurse into the subdirectory
       listDir(entry, level + 1);
     } else {
       // It's a file, print its name and size
-      LOG.print("[FILE] ");
-      LOG.print(entry.name());
-      LOG.print("  ");
-      LOG.print(entry.size());
-      LOG.println(" bytes");
+      LOG(("[FILE] "));
+      LOG((entry.name()));
+      LOG(("  "));
+      LOG(("%i",entry.size()));
+      LOG((" bytes\n"));
     }
     entry.close();
   }
-  LOG.printf("--------------------[FC]--------------------\n");
+  LOG(("--------------------[FC]--------------------\n"));
 }
 
 bool SdManager::ensureCsvHeader()
@@ -112,6 +112,14 @@ bool SdManager::ensureCsvHeader()
     }
 
     if (SD.exists(INTERNAL_CSV_PATH)) {
+        File f = SD.open(INTERNAL_CSV_PATH, FILE_APPEND);
+        if (!f) {
+            return false;
+        }
+        if (f.size() == 0) {
+            f.print(CSV_HEADER_INTERNAL);
+        }
+        f.close();
         return true;
     } else {
         File f = SD.open(INTERNAL_CSV_PATH, FILE_WRITE);
@@ -120,9 +128,9 @@ bool SdManager::ensureCsvHeader()
         }
         f.print(CSV_HEADER_INTERNAL);
         f.close();
+        return true;
     }
-
-    return true;
+    return false;
 }
 
 bool SdManager::appendReading(sensorInternal_t sensorInternal)
@@ -144,6 +152,44 @@ bool SdManager::appendReading(sensorInternal_t sensorInternal)
     return true;
 }
 
+bool SdManager::ensureExternalCsvHeader()
+{
+    if (!m_mounted) {
+        return false;
+    }
+
+    if (SD.exists(EXTERNAL_CSV_PATH)) {
+        return true;
+    }
+
+    File f = SD.open(EXTERNAL_CSV_PATH, FILE_WRITE);
+    if (!f) {
+        return false;
+    }
+    f.print(CSV_HEADER_EXTERNAL);
+    f.close();
+    return true;
+}
+
+bool SdManager::appendExternalReading(time_t timestamp, float temperature, float humidity,
+                                      float pressure, float lux, float voltage)
+{
+    if (!m_mounted) {
+        return false;
+    }
+
+    File f = SD.open(EXTERNAL_CSV_PATH, FILE_APPEND);
+    if (!f) {
+        return false;
+    }
+
+    f.printf("%lld,%.2f,%.2f,%.2f,%.2f,%.2f\n",
+             static_cast<long long>(timestamp), temperature, humidity,
+             pressure, lux, voltage);
+    f.close();
+    return true;
+}
+
 bool SdManager::readRecentReadings(historicData_t &historicData, time_t startTime)
 {
     if (!m_mounted) {
@@ -155,10 +201,10 @@ bool SdManager::readRecentReadings(historicData_t &historicData, time_t startTim
         return false;
     }
 
-    // Skip header.
-    if (f.available()) {
+    // Skip the first line only when it begins with a '#'.
+    if (f.available() && f.peek() == '#') {
         String header = f.readStringUntil('\n');
-        printf("[SD] read in header: %s\n", header.c_str());
+        LOG(("[SD] read in header: %s\n", header.c_str()));
         (void)header;
     }
 
@@ -181,7 +227,7 @@ bool SdManager::readRecentReadings(historicData_t &historicData, time_t startTim
         int firstComma = entry.indexOf(',');
         int secondComma = entry.indexOf(',', firstComma + 1);
         if (firstComma < 0 || secondComma < 0) {
-            //LOG.printf("[SD] malformed CSV line: %s\n", entry.c_str());
+            //LOG(("[SD] malformed CSV line: %s\n", entry.c_str()));
             continue;
         }
 
@@ -192,10 +238,10 @@ bool SdManager::readRecentReadings(historicData_t &historicData, time_t startTim
         parsedTime = static_cast<time_t>(timeStr.toInt());
 
         if (parsedTime < startTime) {
-            //LOG.printf("[SD] skipping entry: %s\n", entry.c_str());
+            //LOG(("[SD] skipping entry: %s\n", entry.c_str()));
             continue;
         } else {
-            //LOG.printf("[SD] parsing entry: %s\n", entry.c_str());
+            //LOG(("[SD] parsing entry: %s\n", entry.c_str()));
 
             parsedTemperature = temperatureStr.toFloat();
             parsedHumidity = humidityStr.toFloat();

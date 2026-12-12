@@ -1,5 +1,6 @@
 #include "rtc.h"
 #include "config.h"
+#include <esp_sntp.h>
 
 // ============================================================
 // I2C read / write helpers
@@ -65,9 +66,15 @@ bool RtcPcf8563::rtcVoltageOK()
 // Write date and time to the RTC.
 // `year` must be in the range 2000–2099.
 // Weekday is computed automatically from the supplied date.
-bool RtcPcf8563::rtcSetTime(int year, int month, int day,
-                       int hour, int minute, int second)
+bool RtcPcf8563::rtcSetTime(tm compileTime)
 {
+    const int year = compileTime.tm_year;
+    const int month = compileTime.tm_mon;
+    const int day = compileTime.tm_mday;
+    const int hour = compileTime.tm_hour;
+    const int minute = compileTime.tm_min;
+    const int second = compileTime.tm_sec;
+
     if (year  < 2000 || year  > 2099) return false;
     if (month < 1    || month > 12  ) return false;
     if (day   < 1    || day   > 31  ) return false;
@@ -132,6 +139,7 @@ void RtcPcf8563::syncSystemClock(const RtcTime &rt)
     t.tm_hour = rt.hour;
     t.tm_min  = rt.minute;
     t.tm_sec  = rt.second;
+    t.tm_isdst = -1;
     const time_t epoch = mktime(&t);
     struct timeval tv  = { epoch, 0 };
     settimeofday(&tv, nullptr);
@@ -147,22 +155,57 @@ void RtcPcf8563::syncSystemClock(const RtcTime &rt)
 // We parse them here so callers get plain integers without any library.
 // ============================================================
 #ifdef USE_COMPILE_TIME
-void RtcPcf8563::getCompileTime(int &year, int &month, int &day,
-                           int &hour, int &minute, int &second)
+void RtcPcf8563::getCompileTime(tm &compileTime)
 {
+    compileTime = {};
+
     // Map the 3-letter month abbreviation to 1–12.
     // strncmp compares only the first 3 characters, so this is safe.
     const char *abbr  = __DATE__;       // "May 26 2026"
     const char *names = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    month = 1;
+    compileTime.tm_mon = 1;
     for (int i = 0; i < 12; i++) {
-        if (strncmp(abbr, names + i * 3, 3) == 0) { month = i + 1; break; }
+        if (strncmp(abbr, names + i * 3, 3) == 0) { compileTime.tm_mon = i + 1; break; }
     }
 
-    day  = atoi(__DATE__ + 4);
-    year = atoi(__DATE__ + 7);
-    hour   = atoi(__TIME__);
-    minute = atoi(__TIME__ + 3);
-    second = atoi(__TIME__ + 6);
+    compileTime.tm_mday = atoi(__DATE__ + 4);
+    compileTime.tm_year = atoi(__DATE__ + 7);
+    compileTime.tm_hour = atoi(__TIME__);
+    compileTime.tm_min = atoi(__TIME__ + 3);
+    compileTime.tm_sec = atoi(__TIME__ + 6);
+
+    struct tm calendar = {};
+    calendar.tm_year = compileTime.tm_year - 1900;
+    calendar.tm_mon = compileTime.tm_mon - 1;
+    calendar.tm_mday = compileTime.tm_mday;
+    mktime(&calendar);
+    compileTime.tm_wday = calendar.tm_wday;
 }
 #endif  // USE_COMPILE_TIME
+
+bool RtcPcf8563::getNtpTime(tm &localTime)
+{
+    LOG(("[RTC] Attempting to seed RTC from current NTP time...\n"));
+    sntp_set_sync_status(SNTP_SYNC_STATUS_RESET);
+    configTzTime("CET-1CEST,M3.5.0,M10.5.0", "pool.ntp.org", "time.nist.gov");
+
+    const uint32_t startMs = millis();
+    while (millis() - startMs < 20000UL) {
+        if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
+            const time_t now = time(nullptr);
+            if (localtime_r(&now, &localTime) == nullptr) {
+                LOG(("[RTC] ERROR: failed to convert synchronized NTP time.\n"));
+                return false;
+            }
+            localTime.tm_mon += 1;  // tm_mon is 0–11, but we want 1–12
+            localTime.tm_year += 1900;  // tm_year is years since 1900, but we want the full year
+            LOG(("[RTC] got current NTP time.\n"));
+            return true;
+        }
+        delay(250);
+        yield();
+    }
+
+    LOG(("[RTC] NTP time sync timed out.\n"));
+    return false;
+}

@@ -8,7 +8,7 @@ bool Sht4xSensor::probe()
     Wire.beginTransmission(SHT4X_ADDR);
     const uint8_t error = Wire.endTransmission();
     if (error != 0) {
-        LOG.printf("[SHT4x] probe failed: %u\n", static_cast<unsigned>(error));
+        LOG(("[SHT4x] probe failed: %u\n", static_cast<unsigned>(error)));
         return false;
     }
 
@@ -23,7 +23,7 @@ bool Sht4xSensor::readSerial(uint32_t &serialNumber)
     error = m_sht.serialNumber(serialNumber);
     if (error) {
         errorToString(error, msg, sizeof(msg));
-        LOG.println(msg);
+        LOG(("%s\n",msg));
         return false;
     }
     return true;
@@ -37,7 +37,7 @@ bool Sht4xSensor::readSensor(float &temperature, float &humidity)
     error = m_sht.measureHighPrecision(temperature, humidity);
     if (error) {
         errorToString(error, msg, sizeof(msg));
-        LOG.println(msg);
+        LOG(("%s\n",msg));
         return false;
     }
     return true;

@@ -51,14 +51,14 @@ inline bool requestForecast(String& json)
     url += "&forecast_days=3";
     url += "&timezone=auto";
 
-    LOG.printf("[FC] GET %s\n", url.c_str());
+    LOG(("[FC] GET %s\n", url.c_str()));
 
     HTTPClient http;
     http.begin(url);
     http.setTimeout(15000);
     int code = http.GET();
     if (code != 200) {
-        LOG.printf("[FC] HTTP %d\n", code);
+        LOG(("[FC] HTTP %d\n", code));
         http.end();
         return false;
     }
